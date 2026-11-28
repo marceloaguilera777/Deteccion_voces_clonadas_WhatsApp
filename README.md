@@ -6,7 +6,7 @@ Es la continuación de [mi proyecto 1](https://github.com/marceloaguilera777/Det
 En este proyecto la red neuronal es mía y está **entrenada desde cero**, la señal se procesa con **Fourier** y el
 detector funciona **en el celular durante una llamada de WhatsApp**.
 
-**Probarlo:** https://marceloaguilera777.github.io/NOMBRE_DEL_REPO/web/
+**Probarlo:** https://marceloaguilera777.github.io/Deteccion_voces_clonadas_WhatsApp/web/
 (abre el link en el celular, pon la llamada en altavoz y aprieta VERIFICAR).
 
 ## Cómo funciona
