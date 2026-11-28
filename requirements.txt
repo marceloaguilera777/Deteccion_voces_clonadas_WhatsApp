@@ -1,0 +1,5 @@
+tensorflow
+numpy
+matplotlib
+imageio-ffmpeg
+soundcard>=0.4.3
