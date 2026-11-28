@@ -1,0 +1,59 @@
+{
+  "metricas": {
+    "VP": 56,
+    "VN": 103,
+    "FP": 34,
+    "FN": 40,
+    "accuracy": 0.6824034334763949,
+    "precision": 0.6222222222222222,
+    "recall": 0.5833333333333334,
+    "especificidad": 0.7518248175182481,
+    "f1": 0.6021505376344085,
+    "archivos_correctos": 3,
+    "archivos_total": 6
+  },
+  "archivos": [
+    {
+      "archivo": "audios/prueba/reales/real_abu.mp4",
+      "verdad": "real",
+      "veredicto": "real",
+      "prob_clonada": 0.05107611045241356,
+      "ventanas": 53
+    },
+    {
+      "archivo": "audios/prueba/reales/real_mami.mp4",
+      "verdad": "real",
+      "veredicto": "clonada",
+      "prob_clonada": 0.6564275622367859,
+      "ventanas": 43
+    },
+    {
+      "archivo": "audios/prueba/reales/real_papi.mp4",
+      "verdad": "real",
+      "veredicto": "real",
+      "prob_clonada": 0.10532780736684799,
+      "ventanas": 41
+    },
+    {
+      "archivo": "audios/prueba/clones/whatsapp/xtts_abu.mpeg",
+      "verdad": "clonada",
+      "veredicto": "real",
+      "prob_clonada": 0.4537239372730255,
+      "ventanas": 35
+    },
+    {
+      "archivo": "audios/prueba/clones/whatsapp/xtts_mami.mpeg",
+      "verdad": "clonada",
+      "veredicto": "clonada",
+      "prob_clonada": 0.9985301494598389,
+      "ventanas": 32
+    },
+    {
+      "archivo": "audios/prueba/clones/whatsapp/xtts_papi.mpeg",
+      "verdad": "clonada",
+      "veredicto": "real",
+      "prob_clonada": 0.2627181112766266,
+      "ventanas": 29
+    }
+  ]
+}

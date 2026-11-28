@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16202e">
+<title>Verificador de voz</title>
+<style>
+  :root {
+    --fondo: #16202e; --tarjeta: #1f2b3d; --borde: #2f3e55; --texto: #eef2f7; --tenue: #9fb0c6;
+    --azul: #2a78d6; --real: #1f9d55; --clon: #d64545; --duda: #c98500; --gris: #4a5a70;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--fondo); color: var(--texto);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 480px; margin: 0 auto; padding: 18px 16px 32px; }
+  h1 { font-size: 1.35rem; margin: 4px 0 2px; }
+  .sub { color: var(--tenue); font-size: .9rem; margin: 0 0 16px; }
+  .tabs { display: flex; gap: 6px; background: var(--tarjeta); border-radius: 12px; padding: 4px; margin-bottom: 14px; }
+  .tabs button { flex: 1; border: 0; background: transparent; color: var(--tenue); font: inherit;
+    font-weight: 600; padding: 10px; border-radius: 9px; }
+  .tabs button.activa { background: var(--azul); color: #fff; }
+  .panel { display: none; } .panel.activa { display: block; }
+  .nivel { height: 10px; background: var(--tarjeta); border-radius: 6px; overflow: hidden; margin: 10px 0 14px; }
+  .nivel div { height: 100%; width: 0; background: var(--real); transition: width .1s; }
+  .grande { width: 100%; border: 0; border-radius: 16px; background: var(--azul); color: #fff;
+    font-family: inherit; font-size: 1.5rem; font-weight: 700; line-height: 1; padding: 26px 0; }
+  .grande:disabled { opacity: .6; }
+  .fila { display: flex; align-items: center; gap: 10px; margin: 12px 2px; color: var(--tenue); font-size: .95rem; }
+  .fila input { width: 22px; height: 22px; accent-color: var(--azul); }
+  .resultado { border-radius: 16px; background: var(--gris); text-align: center; padding: 22px 14px; margin: 14px 0; transition: background .2s; }
+  .resultado .titulo { font-size: 2.3rem; font-weight: 800; letter-spacing: .5px; }
+  .resultado .detalle { font-size: .92rem; margin-top: 6px; opacity: .95; }
+  .archivo { display: block; border: 2px dashed var(--borde); border-radius: 16px; padding: 28px 14px; text-align: center; color: var(--tenue); }
+  .archivo strong { color: var(--texto); display: block; font-size: 1.1rem; margin-bottom: 4px; }
+  .archivo input { display: none; }
+  ul { list-style: none; padding: 0; margin: 0; font: .85rem/1.5 ui-monospace, Menlo, Consolas, monospace; color: var(--tenue); }
+  li { padding: 6px 10px; border-bottom: 1px solid var(--borde); }
+  .ayuda { background: var(--tarjeta); border-radius: 12px; padding: 12px 14px; color: var(--tenue); font-size: .88rem; line-height: 1.45; margin-top: 16px; }
+  .ayuda b { color: var(--texto); }
+</style>
+</head>
+<body>
+<main>
+  <h1>¿Voz real o clonada?</h1>
+  <p class="sub">Red neuronal convolucional entrenada desde cero · todo corre en tu celular<br><span id="modeloActivo"></span></p>
+
+  <div class="tabs">
+    <button id="tabVivo" class="activa">🎙️ En vivo</button>
+    <button id="tabArchivo">📁 Nota de voz</button>
+  </div>
+
+  <section id="panelVivo" class="panel activa">
+    <div class="nivel"><div id="barra"></div></div>
+    <button id="verificar" class="grande">VERIFICAR</button>
+    <label class="fila"><input type="checkbox" id="continuo"> Modo continuo (verifica todo el rato)</label>
+  </section>
+
+  <section id="panelArchivo" class="panel">
+    <label class="archivo">
+      <strong>Elegir audio</strong>
+      Nota de voz de WhatsApp, grabación de llamada, mp3, wav…
+      <input type="file" id="archivo" accept="audio/*,.opus,.ogg,.m4a,.aac,.mpeg,.mp4">
+    </label>
+  </section>
+
+  <div id="resultado" class="resultado">
+    <div class="titulo" id="titulo">—</div>
+    <div class="detalle" id="detalle">Cargando la red neuronal…</div>
+  </div>
+
+  <ul id="historial"></ul>
+
+  <div class="ayuda">
+    <b>En una llamada:</b> pon la llamada de WhatsApp en <b>altavoz</b>. Abre esta página en el mismo celular
+    (si tu celular lo permite) o en otro celular cerca del parlante, y aprieta VERIFICAR mientras la otra persona habla.<br><br>
+    <b>Nota de voz:</b> en WhatsApp mantén apretado el audio → Compartir → guárdalo, y elígelo en la pestaña “Nota de voz”.
+  </div>
+</main>
+
+<script src="cerebro.js"></script>
+<script>
+"use strict";
+const SR = 16000, SEGUNDOS = 5, UMBRAL_CLON = 0.60, UMBRAL_REAL = 0.40;
+const $ = id => document.getElementById(id);
+let fourier = null, red = null;
+let ctx = null, fuente = null, nodo = null, srMic = 48000;
+let trozos = [];            // [{t, datos}] audio del micro a la frecuencia nativa
+let ocupado = false;
+
+const COLORES = { REAL: "var(--real)", CLONADA: "var(--clon)", DUDOSO: "var(--duda)", "SIN VOZ": "var(--gris)", "": "var(--gris)" };
+function mostrar(clave, titulo, detalle) {
+  $("resultado").style.background = COLORES[clave] || COLORES[""];
+  $("titulo").textContent = titulo;
+  $("detalle").textContent = detalle;
+}
+function anotar(texto) {
+  const li = document.createElement("li");
+  li.textContent = new Date().toLocaleTimeString() + "  " + (MODELO_B ? "[B] " : "[A] ") + texto;
+  $("historial").prepend(li);
+}
+
+// ---------- cargar la red ----------
+// ?modelo=b carga el modelo B (entrenado tambien con audio por parlante)
+const MODELO_B = new URLSearchParams(location.search).get("modelo") === "b";
+const NOMBRE_MODELO = MODELO_B ? "Modelo B (directo + parlante)" : "Modelo A (original)";
+fetch(MODELO_B ? "modelo_mixto_web.json" : "modelo_web.json").then(r => r.json()).then(m => {
+  fourier = Cerebro.crearFourier(m);
+  red = Cerebro.crearRed(m);
+  $("modeloActivo").textContent = NOMBRE_MODELO;
+  mostrar("", "Listo", "Aprieta VERIFICAR o elige una nota de voz");
+}).catch(e => mostrar("", "Error", "No pude cargar modelo_web.json: " + e.message));
+
+// ---------- pasar cualquier audio a 16 kHz ----------
+async function a16k(muestras, srOrigen) {
+  if (srOrigen === SR) return muestras;
+  const largo = Math.ceil(muestras.length * SR / srOrigen);
+  const off = new OfflineAudioContext(1, largo, SR);
+  const buf = off.createBuffer(1, muestras.length, srOrigen);
+  buf.copyToChannel(muestras, 0);
+  const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start();
+  return (await off.startRendering()).getChannelData(0);
+}
+
+// ---------- el cerebro: audio 16 kHz -> veredicto ----------
+async function analizar(audio16) {
+  const ventanas = Cerebro.cortarVentanas(audio16, SR);
+  if (ventanas.length < 2) return { veredicto: "SIN VOZ", p: null, n: ventanas.length };
+  let suma = 0;
+  for (let i = 0; i < ventanas.length; i++) {
+    suma += red(fourier(ventanas[i]));
+    $("detalle").textContent = `Analizando ventana ${i + 1} de ${ventanas.length}…`;
+    await new Promise(r => setTimeout(r, 0));          // deja respirar la pantalla
+  }
+  const p = suma / ventanas.length;
+  const veredicto = p >= UMBRAL_CLON ? "CLONADA" : p <= UMBRAL_REAL ? "REAL" : "DUDOSO";
+  return { veredicto, p, n: ventanas.length };
+}
+function presentar(r, origen) {
+  if (r.veredicto === "SIN VOZ") {
+    mostrar("SIN VOZ", "SIN VOZ", "No escuché voz. Sube el volumen o acércate al parlante.");
+    return;
+  }
+  const conf = r.veredicto === "CLONADA" ? r.p : r.veredicto === "REAL" ? 1 - r.p : Math.max(r.p, 1 - r.p);
+  mostrar(r.veredicto, r.veredicto,
+    `Prob. de clonada: ${Math.round(r.p * 100)} %  ·  confianza ${Math.round(conf * 100)} %  ·  ${r.n} ventanas`);
+  anotar(`${r.veredicto.padEnd(8)} p=${r.p.toFixed(2)} ${origen}`);
+}
+
+// ---------- micrófono ----------
+async function prenderMicro() {
+  if (ctx) return;
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }
+  });
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  srMic = ctx.sampleRate;
+  fuente = ctx.createMediaStreamSource(stream);
+  nodo = ctx.createScriptProcessor(4096, 1, 1);
+  nodo.onaudioprocess = e => {
+    const d = new Float32Array(e.inputBuffer.getChannelData(0));
+    const ahora = performance.now();
+    trozos.push({ t: ahora, d });
+    while (trozos.length && ahora - trozos[0].t > 30000) trozos.shift();
+    let s = 0; for (const v of d) s += v * v;
+    const db = 20 * Math.log10(Math.sqrt(s / d.length) + 1e-6);
+    $("barra").style.width = Math.max(0, Math.min(100, (db + 60) / 60 * 100)) + "%";
+  };
+  fuente.connect(nodo);
+  nodo.connect(ctx.destination);
+}
+
+async function verificar() {
+  if (ocupado || !red) return;
+  ocupado = true;
+  const boton = $("verificar");
+  boton.disabled = true;
+  try {
+    await prenderMicro();
+    if (ctx.state === "suspended") await ctx.resume();
+    const t0 = performance.now();
+    for (let s = SEGUNDOS; s > 0; s--) {
+      boton.textContent = `Escuchando… ${s}`;
+      await new Promise(r => setTimeout(r, 1000));
+    }
+    boton.textContent = "Analizando…";
+    const partes = trozos.filter(x => x.t >= t0).map(x => x.d);
+    const total = partes.reduce((n, p) => n + p.length, 0);
+    const audio = new Float32Array(total);
+    let o = 0; for (const p of partes) { audio.set(p, o); o += p.length; }
+    presentar(await analizar(await a16k(audio, srMic)), "micrófono");
+  } catch (e) {
+    mostrar("", "Error", e.name === "NotAllowedError"
+      ? "Necesito permiso para usar el micrófono." : (e.message || String(e)));
+  }
+  boton.disabled = false;
+  boton.textContent = "VERIFICAR";
+  ocupado = false;
+  if ($("continuo").checked) setTimeout(verificar, 300);
+}
+$("verificar").addEventListener("click", verificar);
+$("continuo").addEventListener("change", () => { if ($("continuo").checked) verificar(); });
+
+// ---------- nota de voz ----------
+$("archivo").addEventListener("change", async ev => {
+  const f = ev.target.files[0];
+  if (!f || !red) return;
+  try {
+    mostrar("", "Leyendo…", f.name);
+    const tmp = new (window.AudioContext || window.webkitAudioContext)();
+    const buf = await tmp.decodeAudioData(await f.arrayBuffer());
+    tmp.close();
+    const mono = new Float32Array(buf.length);
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const d = buf.getChannelData(c);
+      for (let i = 0; i < d.length; i++) mono[i] += d[i] / buf.numberOfChannels;
+    }
+    presentar(await analizar(await a16k(mono, buf.sampleRate)), f.name);
+  } catch (e) {
+    mostrar("", "Error", "No pude leer ese audio (" + (e.message || e) + "). Prueba con otro formato.");
+  }
+  ev.target.value = "";
+});
+
+// ---------- pestañas ----------
+for (const [tab, panel] of [["tabVivo", "panelVivo"], ["tabArchivo", "panelArchivo"]]) {
+  $(tab).addEventListener("click", () => {
+    document.querySelectorAll(".tabs button").forEach(b => b.classList.remove("activa"));
+    document.querySelectorAll(".panel").forEach(p => p.classList.remove("activa"));
+    $(tab).classList.add("activa"); $(panel).classList.add("activa");
+  });
+}
+</script>
+</body>
+</html>
